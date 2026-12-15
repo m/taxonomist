@@ -127,14 +127,28 @@ print(f'Batch size: {batch_size}, largest file: {largest} ({size} chars), fits: 
 **After writing batches, verify the first one is readable:**
 1. Try to Read `data/batches/batch-000.json`
 2. If it succeeds, all batches should be fine (the auto-sizing is conservative)
-3. If it fails with a token limit error, halve the batch size and rewrite:
+3. If it fails with a token limit error, halve the token limit and rewrite:
 ```python
-os.environ['TAXONOMIST_MAX_BATCH_TOKENS'] = str(int(os.environ.get('TAXONOMIST_MAX_BATCH_TOKENS', '8000')) // 2)
+import json
+import os
 from importlib import reload
-import helpers; reload(helpers)
+from pathlib import Path
+
+import lib.helpers as helpers
+
+with open('data/export/posts.json') as f:
+    posts = json.load(f)
+
+# Keep the smaller limit in a file, so a retry in a new process keeps it too.
+limit_file = Path('data/batches/.max-batch-tokens')
+limit = int(limit_file.read_text()) if limit_file.exists() else helpers.MAX_BATCH_TOKENS
+limit = max(limit // 2, 1)
+limit_file.write_text(str(limit))
+os.environ['TAXONOMIST_MAX_BATCH_TOKENS'] = str(limit)
+helpers = reload(helpers)
 paths, batch_size = helpers.write_batches(posts, 'data/batches/')
 ```
-Repeat until the Read succeeds. This discovers the actual limit for the current environment.
+Repeat until the Read succeeds or `batch_size` is 1. If a one-post batch still fails, that post is too long to Read on its own: stop, tell the user which post it is, and go back to the previous batch size for the others.
 
 ### Resuming After Interruption
 

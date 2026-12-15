@@ -196,12 +196,14 @@ class TestCalculateBatchSize(unittest.TestCase):
         self.assertEqual(size, 1)
 
     def test_halving_the_limit_halves_the_batch(self):
-        posts = [{'id': i, 'content': 'x' * 1000} for i in range(50)]
-        wide = calculate_batch_size(posts, max_chars=20000)
-        narrow = calculate_batch_size(posts, max_chars=10000)
+        # 1000-character posts gave 19 and 9, both above the old floor of 5, so
+        # this passed on the old code. Posts near the limit reach the floor.
+        posts = [{'id': i, 'content': 'x' * 8000} for i in range(50)]
+        wide = calculate_batch_size(posts, max_chars=32000)
+        narrow = calculate_batch_size(posts, max_chars=16000)
 
-        self.assertGreater(wide, 1)
-        self.assertLess(narrow, wide)
+        self.assertEqual(wide, 3)
+        self.assertEqual(narrow, 1)
 
     def test_maximum_batch_size(self):
         posts = [{'id': i} for i in range(500)]
