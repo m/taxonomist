@@ -97,7 +97,8 @@ def calculate_batch_size(posts, max_chars=MAX_BATCH_CHARS):
     Calculate the optimal batch size based on actual post content sizes.
 
     Samples the posts to estimate average size, then calculates how many
-    fit under the token limit. Returns at least 5 and at most 200.
+    fit under the token limit. Returns at least 1 and at most 200, so that
+    halving the limit really halves the batch (#47).
 
     Args:
         posts: List of post dicts from the export JSON.
@@ -116,8 +117,10 @@ def calculate_batch_size(posts, max_chars=MAX_BATCH_CHARS):
     # Account for JSON array overhead (brackets, commas).
     batch_size = int(max_chars / (avg_size + 2))
 
-    # Clamp between 5 and 200.
-    return max(5, min(200, batch_size))
+    # Clamp between 1 and 200. A floor of 5 let five long posts exceed the
+    # limit no matter how small it was set, which broke the recovery procedure
+    # documented in agents/export.md (#47).
+    return max(1, min(200, batch_size))
 
 
 def split_into_batches(posts, batch_size=None):
@@ -237,7 +240,10 @@ def check_largest_batch(batch_dir, max_chars=MAX_BATCH_CHARS):
     Check whether the largest batch file fits under the token limit.
 
     Returns (ok, largest_file, largest_chars). If ok is False, batches
-    need to be rewritten with a smaller batch size.
+    need to be rewritten with a smaller batch size (agents/export.md).
+    Stop when the batch size is 1: if a one-post batch is still too large,
+    that post is too long to Read on its own, so tell the user which post
+    it is and go back to the previous batch size for the others.
     """
     largest_chars = 0
     largest_file = None
